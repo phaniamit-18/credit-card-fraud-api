@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Credit Card Fraud Detection</title>
+
+<link rel="stylesheet" href="/static/style.css">
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>💳 Credit Card Fraud Detection</h1>
+
+<p class="subtitle">
+Random Forest Classifier
+</p>
+
+<div class="card">
+
+<label>Transaction Time</label>
+<input type="number" id="time" placeholder="Enter Time">
+
+<label>Amount</label>
+<input type="number" id="amount" placeholder="Enter Amount">
+
+<label>V1</label>
+<input type="number" step="any" id="v1" placeholder="Enter V1">
+
+<label>V2</label>
+<input type="number" step="any" id="v2" placeholder="Enter V2">
+
+<label>V3</label>
+<input type="number" step="any" id="v3" placeholder="Enter V3">
+
+<button onclick="predict()">
+Predict
+</button>
+
+</div>
+
+<div id="result" class="result">
+
+</div>
+
+</div>
+
+<script>
+
+async function predict(){
+
+const body={
+
+time:parseFloat(document.getElementById("time").value),
+
+amount:parseFloat(document.getElementById("amount").value),
+
+v1:parseFloat(document.getElementById("v1").value),
+
+v2:parseFloat(document.getElementById("v2").value),
+
+v3:parseFloat(document.getElementById("v3").value)
+
+};
+
+const response=await fetch("/predict-form",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify(body)
+
+});
+
+const data=await response.json();
+
+const result=document.getElementById("result");
+result.style.display="block";
+
+result.innerHTML=`
+
+<h2>Prediction Result</h2>
+
+<p><b>Prediction :</b> ${data.prediction}</p>
+
+<p><b>Confidence :</b> ${data.confidence}%</p>
+
+<p><b>Fraud Probability :</b> ${data.fraud_probability}%</p>
+
+<p><b>Legitimate Probability :</b> ${data.legitimate_probability}%</p>
+
+`;
+
+}
+
+</script>
+
+</body>
+
+</html>

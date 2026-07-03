@@ -1,14 +1,11 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 import pandas as pd
 import joblib
 import os
-
-# ==========================================================
-# Credit Card Fraud Detection API
-# Developer : Phani Amit
-# Model      : Random Forest Classifier
-# ==========================================================
 
 MODEL_PATH = "fraud_model.pkl"
 
@@ -18,31 +15,12 @@ if not os.path.exists(MODEL_PATH):
 model = joblib.load(MODEL_PATH)
 
 app = FastAPI(
-    title="Credit Card Fraud Detection API",
-    description="""
-A FastAPI application for predicting fraudulent credit card
-transactions using a trained Random Forest Classifier.
-
-Endpoints
----------
-GET  /
-GET  /health
-GET  /predict
-POST /predict
-""",
-    version="1.0.0"
+    title="Credit Card Fraud Detection",
+    version="2.0.0"
 )
 
-# ==========================================================
-# Request Model
-# ==========================================================
-
-class Transaction(BaseModel):
-    features: list[float]
-
-# ==========================================================
-# Dataset Feature Names
-# ==========================================================
+app.mount("/static", StaticFiles(directory="static"), name="static")
+templates = Jinja2Templates(directory="templates")
 
 FEATURE_NAMES = [
     "Time",
@@ -52,89 +30,114 @@ FEATURE_NAMES = [
     "Amount"
 ]
 
-# ==========================================================
-# Home Endpoint
-# ==========================================================
+class Transaction(BaseModel):
+    features: list[float]
 
-@app.get("/")
-def home():
-    return {
-        "Project": "Credit Card Fraud Detection API",
-        "Developer": "Phani Amit",
-        "Model": "Random Forest Classifier",
-        "Status": "Running Successfully",
-        "Swagger": "/docs"
-    }
+class FormInput(BaseModel):
+    time: float
+    amount: float
+    v1: float
+    v2: float
+    v3: float
 
-# ==========================================================
-# Health Endpoint
-# ==========================================================
+@app.get("/", response_class=HTMLResponse)
+async def index(request: Request):
+    return templates.TemplateResponse(
+    request=request,
+    name="index.html",
+    context={}
+)
+    
 
 @app.get("/health")
 def health():
     return {
-        "Status": "Healthy",
-        "Model Loaded": True
+        "status":"Healthy",
+        "model":"Random Forest"
     }
-
-# ==========================================================
-# Browser Friendly Predict Endpoint
-# ==========================================================
 
 @app.get("/predict")
 def predict_info():
     return {
-        "Project": "Credit Card Fraud Detection",
-        "Status": "Prediction Endpoint Ready",
-        "Method": "POST",
-        "Message": "Open /docs and use POST /predict with 30 features."
+        "message":"Use POST /predict or the web interface."
     }
-# ==========================================================
-# Prediction Endpoint
-# ==========================================================
 
 @app.post("/predict")
 def predict(transaction: Transaction):
 
-    # Validate number of features
-    if len(transaction.features) != 30:
+    if len(transaction.features)!=30:
         raise HTTPException(
             status_code=400,
-            detail=f"Expected exactly 30 features, but received {len(transaction.features)}."
+            detail="Exactly 30 features required."
         )
 
-    try:
-        # Convert input into DataFrame
-        input_data = pd.DataFrame(
-            [transaction.features],
-            columns=FEATURE_NAMES
-        )
+    df=pd.DataFrame(
+        [transaction.features],
+        columns=FEATURE_NAMES
+    )
 
-        # Predict
-        prediction = model.predict(input_data)[0]
+    pred=model.predict(df)[0]
+    proba=model.predict_proba(df)[0]
 
-        # Confidence
-        probability = model.predict_proba(input_data)[0]
+    fraud=round(proba[1]*100,2)
+    legit=round(proba[0]*100,2)
 
-        fraud_probability = round(probability[1] * 100, 2)
-        legitimate_probability = round(probability[0] * 100, 2)
+    return{
+        "Prediction":"Fraud" if pred==1 else "Legitimate",
+        "Confidence":f"{max(fraud,legit)}%",
+        "Fraud Probability":f"{fraud}%",
+        "Legitimate Probability":f"{legit}%"
+    }
 
-        if prediction == 1:
-            result = "Fraud"
-            confidence = fraud_probability
-        else:
-            result = "Legitimate"
-            confidence = legitimate_probability
+@app.post("/predict-form")
+def predict_form(data: FormInput):
 
-        return {
-            "Prediction": result,
-            "Confidence": f"{confidence}%",
-            "Fraud Probability": f"{fraud_probability}%",
-            "Legitimate Probability": f"{legitimate_probability}%"
-        }
+    features=[
+        data.time,
+        data.v1,
+        data.v2,
+        data.v3,
 
-    except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prediction failed: {str(e)}"
-        )
+        1.378155,
+        -0.338321,
+        0.462388,
+        0.239599,
+        0.098698,
+        0.363787,
+        0.090794,
+        -0.551600,
+        -0.617801,
+        -0.991390,
+        -0.311169,
+        1.468177,
+        -0.470401,
+        0.207971,
+        0.025791,
+        0.403993,
+        0.251412,
+        -0.018307,
+        0.277838,
+        -0.110474,
+        0.066928,
+        0.128539,
+        -0.189115,
+        0.133558,
+        -0.021053,
+
+        data.amount
+    ]
+
+    df=pd.DataFrame([features],columns=FEATURE_NAMES)
+
+    pred=model.predict(df)[0]
+    proba=model.predict_proba(df)[0]
+
+    fraud=round(proba[1]*100,2)
+    legit=round(proba[0]*100,2)
+
+    return{
+        "prediction":"Fraud" if pred==1 else "Legitimate",
+        "confidence":max(fraud,legit),
+        "fraud_probability":fraud,
+        "legitimate_probability":legit
+    }
